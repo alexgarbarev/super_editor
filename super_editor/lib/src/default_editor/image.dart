@@ -309,7 +309,8 @@ class BitmapImageComponentBuilder implements ComponentBuilder {
   const BitmapImageComponentBuilder();
 
   @override
-  SingleColumnLayoutComponentViewModel? createViewModel(Document document, DocumentNode node) {
+  SingleColumnLayoutComponentViewModel? createViewModel(
+      PresenterContext context, Document document, DocumentNode node) {
     if (node is! BitmapImageNode) {
       return null;
     }
