@@ -159,6 +159,55 @@ void main() {
       expect(innerBanner, isA<_BannerNode>());
       expect((innerBanner as _BannerNode).children.length, 2);
     });
+
+    testWidgets('a selection running through the banner from before to after it '
+        'REMOVES the banner (self-deletion when empty)', (tester) async {
+      final testContext = await tester //
+          .createDocument()
+          .withCustomContent(_bannerDoc())
+          .withAddedComponents([_BannerComponentBuilder()])
+          .forDesktop()
+          .withInputSource(TextInputSource.keyboard)
+          .autoFocus(false)
+          .pump();
+
+      // Select from mid-header to mid-footer: PARTIAL endpoints (no caret
+      // reinsertion lands inside the banner), every banner child gets deleted,
+      // and the default CompositeNode resolution removes the emptied banners
+      // (the banner demo's "deletes itself once content is empty" behavior).
+      await tester.placeCaretInParagraph('footer', 0);
+      testContext.editor.execute([
+        ChangeSelectionRequest(
+          DocumentSelection(
+            base: DocumentPosition(
+              nodeId: 'header',
+              nodePosition: const TextNodePosition(offset: 5),
+            ),
+            extent: DocumentPosition(
+              nodeId: 'footer',
+              nodePosition: const TextNodePosition(offset: 3),
+            ),
+          ),
+          SelectionChangeType.placeCaret,
+          SelectionReason.userInteraction,
+        ),
+      ]);
+      await tester.pump();
+
+      await tester.pressBackspace();
+
+      final document = testContext.findEditContext().document;
+      // Both banners are GONE (each emptied and self-removed).
+      expect(document.getNodeById('main-banner'), isNull);
+      expect(document.getNodeById('inner-banner'), isNull);
+      // The endpoint paragraphs merged (standard full-range deletion): the
+      // header keeps its residual text and absorbs the footer's remainder.
+      expect(
+        (document.getNodeById('header') as ParagraphNode).text.toPlainText(),
+        'Main ter',
+      );
+      expect(document.getNodeById('footer'), isNull);
+    });
   });
 }
 
