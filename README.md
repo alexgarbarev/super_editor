@@ -1,3 +1,30 @@
+> [!IMPORTANT]
+> **This is a fork of [super_editor](https://github.com/Flutter-Bounty-Hunters/super_editor).** It carries the
+> [composite-node API](https://github.com/Flutter-Bounty-Hunters/super_editor/pull/2830) — document nodes
+> that can contain child nodes (tables, banners, nested layouts) — on top of a frozen upstream baseline
+> (`22853bcc`, v0.3.0-dev.51, 2026-05-26; the later EditableDocumentNode/#3020 refactor is not adopted),
+> with dedicated unit and behavior tests for the new infrastructure.
+>
+> Key features (see the `main_table_composite_component` and `main_components_in_components` demos):
+>
+> - **`CompositeNode`** — a document node with children; leaf nodes keep the standard editing behavior
+>   (typing, deletion, selection, copy/paste, undo/redo).
+> - **Composite-aware selection**: square-like multi-cell selection (`getSelectedChildrenBetween`),
+>   cell-level selection frame and fill (`CompositeNodeSelection`, `shouldApplySelectionToChildren`),
+>   mouse-drag anchors snapped to cell edges (`adjustUpstreamPosition`/`adjustDownstreamPosition` +
+>   `refineSelectionWithCompositeNodeAdjustments`), caret hiding for multi-cell selections
+>   (`displayCaretWithExpandedSelection`).
+> - **Deletion and isolation**: `resolveWhenChildrenAffected` lets a composite decide what to do when it
+>   empties (a banner removes itself; a table cell keeps a placeholder paragraph; a table deletes itself
+>   when all cells emptied), and `isIsolating` stops backspace/delete from escaping a cell or merging
+>   adjacent cells.
+> - **Navigation**: `getNextChildInDirection` / `getFirstChildInDirection(nearX)` give column-aware arrow
+>   movement; Shift+Arrow builds cell-level selections, rounded by rows when entering or leaving the
+>   composite.
+> - **Copy**: `extractTextFromSelection` walks root nodes, so a composite can override
+>   `copyContent`/`copyChildrenContent` (the table demo exports CSV).
+> - **Stable component States**: `DocumentLayout` keeps child `GlobalKey`s between builds.
+
 <p align="center">
   <img src="https://user-images.githubusercontent.com/7259036/170845431-e83699df-5c6c-4e9c-90fc-c12277cc2f48.png" width="300" alt="Super Editor"><br>
   <span><b>Open source, configurable, extensible text editor and document renderer for Flutter.</b></span><br><br>
