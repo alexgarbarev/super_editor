@@ -17,7 +17,6 @@ import 'package:super_editor/src/default_editor/common_editor_operations.dart';
 import 'package:super_editor/src/default_editor/debug_visualization.dart';
 import 'package:super_editor/src/default_editor/document_gestures_touch_android.dart';
 import 'package:super_editor/src/default_editor/document_gestures_touch_ios.dart';
-import 'package:super_editor/src/default_editor/document_ime/shared_ime.dart';
 import 'package:super_editor/src/default_editor/document_scrollable.dart';
 import 'package:super_editor/src/default_editor/layout_single_column/_styler_composing_region.dart';
 import 'package:super_editor/src/default_editor/list_items.dart';
@@ -143,6 +142,7 @@ class SuperEditor extends StatefulWidget {
     this.plugins = const {},
     this.debugPaint = const DebugPaintConfig(),
     this.shrinkWrap = false,
+    this.log = const SuperEditorPrintLog(),
   })  : stylesheet = stylesheet ?? defaultStylesheet,
         selectionStyles = selectionStyle ?? defaultSelectionStyle,
         componentBuilders = [
@@ -295,7 +295,7 @@ class SuperEditor extends StatefulWidget {
   /// The `SuperEditor` gesture mode, e.g., mouse or touch.
   final DocumentGestureMode? gestureMode;
 
-  /// List of factories that creates a [ContentTapDelegate], which is given an
+  /// List of factories that create a [ContentTapDelegate], which is given an
   /// opportunity to respond to taps on content before the editor, itself.
   ///
   /// A [ContentTapDelegate] might be used, for example, to launch a URL
@@ -333,7 +333,7 @@ class SuperEditor extends StatefulWidget {
   /// If [keyboardActions] is `null`, [SuperEditor] uses [defaultKeyboardActions]
   /// when the gesture mode is [TextInputSource.keyboard], and
   /// [defaultImeKeyboardActions] when the gesture mode is [TextInputSource.ime].
-  final List<DocumentKeyboardAction>? keyboardActions;
+  final List<SuperEditorKeyboardAction>? keyboardActions;
 
   /// Handlers for all Mac OS "selectors" reported by the IME.
   ///
@@ -383,6 +383,14 @@ class SuperEditor extends StatefulWidget {
   /// Whether the scroll view used by the editor should shrink-wrap its contents.
   /// Only used when editor is not inside an scrollable.
   final bool shrinkWrap;
+
+  /// A log that reports specific errors and exceptional events that occur while
+  /// running a [SuperEditor].
+  ///
+  /// This log was introduced to create a place to report errors to apps that those
+  /// apps might want to send to their own issue tracker to gain visibility into why
+  /// issues are happening in their editor.
+  final SuperEditorPrintLog? log;
 
   @override
   SuperEditorState createState() => SuperEditorState();
@@ -490,6 +498,7 @@ class SuperEditorState extends State<SuperEditor> {
 
     if (widget.focusNode != oldWidget.focusNode) {
       _focusNode = (widget.focusNode ?? FocusNode())..addListener(_onFocusChange);
+      _onFocusChange();
     }
 
     if (widget.documentLayoutKey != oldWidget.documentLayoutKey) {
@@ -600,6 +609,9 @@ class SuperEditorState extends State<SuperEditor> {
 
     for (final plugin in widget.plugins) {
       plugin._attachToSuperEditor(widget.editor);
+
+      // Notify plugin of focus state at time of attachment.
+      plugin.onFocusChange(_focusNode);
     }
 
     // The ContentTapDelegate depends upon the EditContext. Recreate the
@@ -663,6 +675,11 @@ class SuperEditorState extends State<SuperEditor> {
   void _onFocusChange() {
     _recomputeIfLayoutShouldShowCaret();
     _primaryFocusListener.value = _focusNode.hasPrimaryFocus;
+
+    // Notify plugins about focus change.
+    for (final plugin in widget.plugins) {
+      plugin.onFocusChange(_focusNode);
+    }
   }
 
   void _recomputeIfLayoutShouldShowCaret() {
@@ -692,7 +709,7 @@ class SuperEditorState extends State<SuperEditor> {
   TextInputSource get inputSource => widget.inputSource ?? TextInputSource.ime;
 
   /// Returns the key handlers that respond to keyboard events within [SuperEditor].
-  List<DocumentKeyboardAction> get _keyboardActions =>
+  List<SuperEditorKeyboardAction> get _keyboardActions =>
       widget.keyboardActions ??
       (inputSource == TextInputSource.ime ? defaultImeKeyboardActions : defaultKeyboardActions);
 
@@ -842,6 +859,7 @@ class SuperEditorState extends State<SuperEditor> {
           ],
           selectorHandlers: widget.selectorHandlers ?? defaultEditorSelectorHandlers,
           isImeConnected: _isImeConnected,
+          log: widget.log?.imeDeltas,
           child: child,
         );
     }
@@ -881,9 +899,27 @@ class SuperEditorState extends State<SuperEditor> {
           document: editContext.document,
           getDocumentLayout: () => _docLayoutKey.currentState as DocumentLayout,
           selection: _composer.selectionNotifier,
-          setSelection: (newSelection) => editContext.editor.execute([
-            ChangeSelectionRequest(newSelection, SelectionChangeType.pushCaret, SelectionReason.userInteraction),
-          ]),
+          setSelection: (newSelection) {
+            if (newSelection == null) {
+              editContext.editor.execute([
+                ChangeSelectionRequest(
+                  newSelection,
+                  SelectionChangeType.clearSelection,
+                  SelectionReason.userInteraction,
+                ),
+              ]);
+              return;
+            }
+
+            editContext.editor.execute([
+              ChangeSelectionRequest(
+                newSelection,
+                newSelection.isCollapsed ? SelectionChangeType.pushCaret : SelectionChangeType.expandSelection,
+                SelectionReason.userInteraction,
+              ),
+            ]);
+          },
+          isImeConnected: _isImeConnected,
           scrollChangeSignal: _scrollChangeSignal,
           dragHandleAutoScroller: _dragHandleAutoScroller,
           defaultToolbarBuilder: (overlayContext, mobileToolbarKey, focalPoint) => defaultAndroidEditorToolbarBuilder(
@@ -931,6 +967,7 @@ class SuperEditorState extends State<SuperEditor> {
           document: editContext.document,
           getDocumentLayout: () => editContext.documentLayout,
           selection: editContext.composer.selectionNotifier,
+          isImeConnected: _isImeConnected,
           openKeyboardWhenTappingExistingSelection: widget.selectionPolicies.openKeyboardWhenTappingExistingSelection,
           openKeyboardOnSelectionChange: widget.imePolicies.openKeyboardOnSelectionChange,
           openSoftwareKeyboard: _openSoftwareKeyboard,
@@ -952,6 +989,7 @@ class SuperEditorState extends State<SuperEditor> {
           document: editContext.document,
           getDocumentLayout: () => editContext.documentLayout,
           selection: editContext.composer.selectionNotifier,
+          isImeConnected: _isImeConnected,
           openKeyboardWhenTappingExistingSelection: widget.selectionPolicies.openKeyboardWhenTappingExistingSelection,
           openKeyboardOnSelectionChange: widget.imePolicies.openKeyboardOnSelectionChange,
           openSoftwareKeyboard: _openSoftwareKeyboard,
@@ -1232,8 +1270,15 @@ abstract class SuperEditorPlugin {
   /// Removes behaviors from the given [editor], which were added in [attach].
   void detach(Editor editor) {}
 
-  /// Additional [DocumentKeyboardAction]s that will be added to a given [SuperEditor] widget.
-  List<DocumentKeyboardAction> get keyboardActions => [];
+  /// Hook, which is invoked when the attached `SuperEditor` widget gains or
+  /// loses focus.
+  ///
+  /// This hook might be called at times when no change in focus actually took place.
+  /// It's the job of implementers to handle repeat invocations without focus changes.
+  void onFocusChange(FocusNode editorFocusNode) {}
+
+  /// Additional [SuperEditorKeyboardAction]s that will be added to a given [SuperEditor] widget.
+  List<SuperEditorKeyboardAction> get keyboardActions => [];
 
   /// Additional [ComponentBuilder]s that will be added to a given [SuperEditor] widget.
   List<ComponentBuilder> get componentBuilders => [];
@@ -1415,6 +1460,7 @@ const defaultComponentBuilders = <ComponentBuilder>[
   BlockquoteComponentBuilder(),
   ParagraphComponentBuilder(),
   ListItemComponentBuilder(),
+  BitmapImageComponentBuilder(),
   ImageComponentBuilder(),
   HorizontalRuleComponentBuilder(),
 ];
@@ -1439,7 +1485,7 @@ const defaultSuperEditorDocumentOverlayBuilders = <SuperEditorLayerBuilder>[
 ];
 
 /// Keyboard actions for the standard [SuperEditor].
-final defaultKeyboardActions = <DocumentKeyboardAction>[
+final defaultKeyboardActions = <SuperEditorKeyboardAction>[
   toggleInteractionModeWhenCmdOrCtrlPressed,
   doNothingWhenThereIsNoSelection,
   scrollOnPageUpKeyPress,
@@ -1494,7 +1540,7 @@ final defaultKeyboardActions = <DocumentKeyboardAction>[
 ///
 /// Using the IME on desktop involves partial input from the IME
 /// and partial input from non-content keys, like arrow keys.
-final defaultImeKeyboardActions = <DocumentKeyboardAction>[
+final defaultImeKeyboardActions = <SuperEditorKeyboardAction>[
   toggleInteractionModeWhenCmdOrCtrlPressed,
   pasteWhenCmdVIsPressed,
   copyWhenCmdCIsPressed,
@@ -1811,3 +1857,16 @@ TextStyle defaultStyleBuilder(Set<Attribution> attributions) {
 const defaultSelectionStyle = SelectionStyles(
   selectionColor: Color(0xFFACCEF7),
 );
+
+/// A log that reports specific important errors and exceptional situations that
+/// happen when running a [SuperEditor].
+abstract class SuperEditorLog {
+  TextDeltasDocumentEditorLog get imeDeltas;
+}
+
+class SuperEditorPrintLog implements SuperEditorLog {
+  const SuperEditorPrintLog() : imeDeltas = const ConsolePrintTextDeltasDocumentEditorLog();
+
+  @override
+  final ConsolePrintTextDeltasDocumentEditorLog imeDeltas;
+}

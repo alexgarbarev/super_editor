@@ -2,6 +2,7 @@ library super_editor;
 
 export 'package:attributed_text/attributed_text.dart';
 export 'package:super_text_layout/src/caret_layer.dart';
+export 'package:super_text_layout/super_text_layout.dart' show BlinkController, BlinkTimingMode;
 
 // Fundamental document abstractions
 export 'src/core/document.dart';
@@ -16,7 +17,14 @@ export 'src/core/styles.dart';
 
 // Chat
 export 'src/chat/message_page_scaffold.dart';
+export 'src/chat/plugins/chat_preview_mode_plugin.dart';
 export 'src/chat/super_message.dart';
+export 'src/chat/super_message_android_overlays.dart';
+export 'src/chat/super_message_android_touch_interactor.dart';
+export 'src/chat/super_message_ios_overlays.dart';
+export 'src/chat/super_message_ios_touch_interactor.dart';
+export 'src/chat/super_message_keyboard_interactor.dart';
+export 'src/chat/super_message_mouse_interactor.dart';
 
 // Super Editor
 export 'src/default_editor/ai/content_fading.dart';
@@ -108,6 +116,7 @@ export 'src/super_textfield/super_textfield.dart';
 export 'src/infrastructure/touch_controls.dart';
 export 'src/infrastructure/text_input.dart';
 export 'src/infrastructure/popovers.dart';
+export 'src/infrastructure/document_context.dart';
 export 'src/infrastructure/selectable_list.dart';
 export 'src/infrastructure/actions.dart';
 export 'src/infrastructure/keyboard_panel_scaffold.dart';
