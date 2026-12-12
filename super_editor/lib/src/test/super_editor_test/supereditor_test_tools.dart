@@ -44,15 +44,6 @@ class TestDocumentSelector {
     return TestSuperEditorConfigurator._(_widgetTester, document);
   }
 
-  /// Configures the editor with a [Document] that's parsed from the
-  /// given [markdown].
-  TestSuperEditorConfigurator fromMarkdown(String markdown) {
-    return TestSuperEditorConfigurator._(
-      _widgetTester,
-      deserializeMarkdownToDocument(markdown),
-    );
-  }
-
   TestSuperEditorConfigurator withSingleEmptyParagraph() {
     return TestSuperEditorConfigurator._(
       _widgetTester,
@@ -854,71 +845,6 @@ class ConfiguredSuperEditorWidget {
 
   final TestDocumentContext context;
   final Widget widget;
-}
-
-Matcher equalsMarkdown(String markdown) => DocumentEqualsMarkdownMatcher(markdown);
-
-class DocumentEqualsMarkdownMatcher extends Matcher {
-  const DocumentEqualsMarkdownMatcher(this._expectedMarkdown);
-
-  final String _expectedMarkdown;
-
-  @override
-  Description describe(Description description) {
-    return description.add("given Document has equivalent content to the given markdown");
-  }
-
-  @override
-  bool matches(covariant Object target, Map<dynamic, dynamic> matchState) {
-    return _calculateMismatchReason(target, matchState) == null;
-  }
-
-  @override
-  Description describeMismatch(
-    covariant Object target,
-    Description mismatchDescription,
-    Map matchState,
-    bool verbose,
-  ) {
-    final mismatchReason = _calculateMismatchReason(target, matchState);
-    if (mismatchReason != null) {
-      mismatchDescription.add(mismatchReason);
-    }
-    return mismatchDescription;
-  }
-
-  String? _calculateMismatchReason(
-    Object target,
-    Map<dynamic, dynamic> matchState,
-  ) {
-    late Document actualDocument;
-    if (target is Document) {
-      actualDocument = target;
-    } else {
-      // If we weren't given a Document, then we expect to receive a Finder
-      // that locates a SuperEditor, which contains a Document.
-      if (target is! Finder) {
-        return "the given target isn't a Document or a Finder: $target";
-      }
-
-      final document = SuperEditorInspector.findDocument(target);
-      if (document == null) {
-        return "Finder didn't match any SuperEditor widgets: $Finder";
-      }
-      actualDocument = document;
-    }
-
-    final actualMarkdown = serializeDocumentToMarkdown(actualDocument);
-    final stringMatcher = equals(_expectedMarkdown);
-    final matcherState = {};
-    final matches = stringMatcher.matches(actualMarkdown, matcherState);
-    if (matches) {
-      // The document matches the markdown. Our matcher matches.
-      return null;
-    }
-
-    return stringMatcher.describeMismatch(actualMarkdown, StringDescription(), matchState, false).toString();
-  }
 }
 
 Matcher documentEquivalentTo(Document expectedDocument) => EquivalentDocumentMatcher(expectedDocument);
